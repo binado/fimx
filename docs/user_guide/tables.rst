@@ -1,23 +1,33 @@
 Exporting forecast tables
 =========================
 
-Use ``fimx table`` to report marginalized standard deviations from a saved
-forecast covariance. Install the CLI with ``pip install 'fimx[cli]'`` if
-you haven't already.
+Use ``fimx table`` to compare constraints from a saved forecast. Install the
+CLI with ``pip install 'fimx[cli]'`` if you haven't already.
 
-By default, the command prints a LaTeX table with a parameter name and its
-marginalized error. To export just two parameters in CSV, with their fiducial
-values first and errors rounded to three significant digits, run:
+By default, the command prints a LaTeX table of marginalized errors. To compare
+those against errors with all other parameters fixed, or report percentage
+precision on parameters with nonzero fiducials, select the columns you need:
 
 .. code-block:: console
 
    $ fimx table forecast.nc --parameters h --parameters bias \
-       --cols fiducials --cols sigma --format csv --significant-digits 3
+       --cols fiducials --cols marginalized_errors --cols conditional_errors \
+       --cols fractional_errors --format csv --significant-digits 3
 
-Repeat ``--cols`` for each numeric column, in the order you want. The parameter
-column always comes first. Use ``--cols fiducials`` by itself to omit errors;
-this requires that the saved forecast contains fiducial values. The older
-``--fiducials`` flag still adds them ahead of errors if you omit ``--cols``.
+Repeat ``--cols`` once per numeric column, in the order you want. Parameter names
+always come first.
+
+- ``fiducials``: The parameter values used for the forecast.
+- ``marginalized_errors``: Square roots of the covariance diagonal.
+- ``conditional_errors``: Inverse square roots of the Fisher diagonal. These
+  are the errors with all other parameters fixed and do not require a
+  stored covariance.
+- ``fractional_errors``: Marginalized errors divided by the absolute fiducial
+  values and multiplied by 100. For a zero fiducial, the entry is blank in
+  LaTeX and CSV and ``null`` in JSON.
+
+Use ``--cols fiducials`` by itself to omit error columns. If you omit
+``--cols``, ``--fiducials`` adds fiducials before marginalized errors.
 
 Omit ``--significant-digits`` for full precision in CSV and JSON, or for two
 significant digits in LaTeX. JSON values remain numbers after rounding.

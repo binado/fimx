@@ -9,8 +9,13 @@ change before 1.0.
 
 ### Added
 
-- Repeatable `fimx table --cols` to choose and order numeric columns.
+- Repeatable `fimx table --cols` to choose and order numeric columns,
+  including fractional errors (percent) and conditional errors.
 - `fimx table --significant-digits` also controls CSV and JSON exports when set.
+
+### Changed
+
+- CSV and JSON tables now call the `sigma` field `marginalized_errors`.
 
 ## [0.7.1]
 

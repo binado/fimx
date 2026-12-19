@@ -1,7 +1,6 @@
-"""Command-line tables of marginalized errors."""
+"""Command-line tables of forecast constraints."""
 
 import json
-from collections.abc import Sequence
 from enum import Enum
 from pathlib import Path
 from typing import Annotated
@@ -9,11 +8,9 @@ from typing import Annotated
 import numpy as np
 import pandas as pd
 import typer
-import xarray as xr
-from numpy.typing import NDArray
 
 from ..io import load_dataset
-from ..tables import _marginalized_errors, _table_columns, latex_table
+from ..tables import _table_columns, _table_data, _TableColumn, latex_table
 
 
 class TableFormat(str, Enum):
@@ -22,31 +19,6 @@ class TableFormat(str, Enum):
     TEX = "tex"
     CSV = "csv"
     JSON = "json"
-
-
-class TableColumn(str, Enum):
-    """Selectable numeric columns for the table command."""
-
-    FIDUCIALS = "fiducials"
-    SIGMA = "sigma"
-
-
-def _error_frame(
-    forecast: xr.Dataset,
-    parameters: Sequence[str] | None,
-    columns: Sequence[str],
-) -> pd.DataFrame:
-    """Build one row per parameter and put numeric columns in selection order."""
-    _, selected, sigma, fiducials = _marginalized_errors(
-        forecast, parameters, "fiducials" in columns
-    )
-    data: dict[str, list[str] | NDArray[np.float64]] = {"parameter": selected}
-    for column in columns:
-        if column == "sigma":
-            data["sigma"] = sigma
-        elif fiducials is not None:
-            data["fiducial"] = fiducials
-    return pd.DataFrame(data)
 
 
 def _format_records(
@@ -58,12 +30,15 @@ def _format_records(
         if spec is not None:
             frame = frame.assign(
                 **{
-                    column: frame[column].map(lambda value: float(format(value, spec)))
+                    column: frame[column].map(
+                        lambda value: float(format(value, spec)), na_action="ignore"
+                    )
                     for column in frame.columns
                     if column != "parameter"
                 }
             )
-        return json.dumps(frame.to_dict(orient="records"), indent=2, allow_nan=False)
+        nullable = frame.astype(object).where(frame.notna(), None)
+        return json.dumps(nullable.to_dict(orient="records"), indent=2, allow_nan=False)
     return frame.to_csv(
         index=False,
         lineterminator="\n",
@@ -72,7 +47,7 @@ def _format_records(
 
 
 def table(
-    file: Annotated[Path, typer.Argument(help="HDF5/NetCDF4 Dataset with covariance.")],
+    file: Annotated[Path, typer.Argument(help="HDF5/NetCDF4 forecast Dataset.")],
     output_file: Annotated[
         Path | None,
         typer.Option("--output-file", "-o", help="Write the table here, not stdout."),
@@ -101,14 +76,14 @@ def table(
         bool, typer.Option("--fiducials/--no-fiducials", help="Add a fiducial column.")
     ] = False,
     cols: Annotated[
-        list[TableColumn] | None,
+        list[_TableColumn] | None,
         typer.Option(
             "--cols",
             help="Numeric columns in order; repeat. Overrides --fiducials.",
         ),
     ] = None,
 ) -> None:
-    """Print marginalized errors from a stored covariance as tex, csv, or json."""
+    """Print forecast constraints as tex, csv, or json."""
     try:
         forecast = load_dataset(file)
         columns = [column.value for column in cols] if cols else None
@@ -123,11 +98,21 @@ def table(
                 columns=columns,
             )
         else:
-            text = _format_records(
-                _error_frame(forecast, parameters, _table_columns(columns, fiducials)),
-                output_format,
-                significant_digits,
+            _, selected, values = _table_data(
+                forecast, parameters, _table_columns(columns, fiducials)
             )
+            frame = pd.DataFrame(
+                {
+                    "parameter": selected,
+                    **{
+                        "fiducial"
+                        if column is _TableColumn.FIDUCIALS
+                        else column.value: data
+                        for column, data in values.items()
+                    },
+                }
+            )
+            text = _format_records(frame, output_format, significant_digits)
         if output_file is not None:
             output_file.write_text(text)
     except (OSError, ValueError, KeyError, np.linalg.LinAlgError, ImportError) as error:
