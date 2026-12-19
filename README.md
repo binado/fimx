@@ -358,3 +358,8 @@ list of records:
 fimx table survey.nc --format csv --fiducials -o table.csv
 fimx table survey.nc --format json --fiducials
 ```
+
+## Build the documentation
+
+Run `uv run --group docs sphinx-build -b html -W docs docs/_build/html`
+from the repository root.
