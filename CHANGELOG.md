@@ -7,6 +7,8 @@ change before 1.0.
 
 ## [Unreleased]
 
+## [0.8.0]
+
 ### Added
 
 - Repeatable `fimx table --cols` to choose and order numeric columns,
@@ -159,7 +161,8 @@ change before 1.0.
 - `fimx-plot` command-line tool and `fimx.io.load_dataset` for NetCDF files.
 - Optional `io` and `plotting` extras, and a `py.typed` marker.
 
-[Unreleased]: https://github.com/binado/fimx/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/binado/fimx/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/binado/fimx/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/binado/fimx/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/binado/fimx/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/binado/fimx/compare/v0.5.0...v0.6.0
