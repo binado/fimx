@@ -6,3 +6,4 @@ User guide
 
    combining
    plotting
+   tables
