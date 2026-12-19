@@ -1,6 +1,6 @@
 [project]
 name = "fimx"
-version = "0.7.1"
+version = "0.8.0"
 description = "Dense Fisher matrix functions on labeled xarray arrays"
 readme = "README.md"
 license = "MIT"
