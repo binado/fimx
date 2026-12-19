@@ -7,6 +7,22 @@ change before 1.0.
 
 ## [Unreleased]
 
+## [0.7.1]
+
+### Added
+
+- Example-driven documentation on [Read the Docs](https://fimx.readthedocs.io/en/latest/),
+  with a quickstart, a user guide, and an API reference.
+
+### Changed
+
+- Shortened the README and added test and documentation badges.
+- Added weekly Dependabot updates and refreshed locked dependencies.
+
+### Fixed
+
+- Build PyPI source distributions without GNU tar headers.
+
 ## [0.7.0]
 
 ### Added
@@ -132,7 +148,8 @@ change before 1.0.
 - `fimx-plot` command-line tool and `fimx.io.load_dataset` for NetCDF files.
 - Optional `io` and `plotting` extras, and a `py.typed` marker.
 
-[Unreleased]: https://github.com/binado/fimx/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/binado/fimx/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/binado/fimx/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/binado/fimx/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/binado/fimx/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/binado/fimx/compare/v0.4.0...v0.5.0
