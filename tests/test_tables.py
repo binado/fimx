@@ -1,5 +1,6 @@
 """LaTeX table of marginalized errors."""
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -122,3 +123,110 @@ def test_cli_errors(forecast_file: Path) -> None:
     result = runner.invoke(app, ["table", str(forecast_file), "--parameters", "z"])
     assert result.exit_code == 2
     assert "Error" in result.output
+
+
+def test_cli_format_tex(forecast_file: Path) -> None:
+    result = runner.invoke(
+        app, ["table", str(forecast_file), "--format", "tex", "--parameters", "b"]
+    )
+    assert result.exit_code == 0
+    assert r"\begin{tabular}" in result.stdout
+    assert "3.0" in result.stdout
+
+
+@pytest.mark.parametrize("output_format", ["csv", "json"])
+def test_cli_format_records(forecast_file: Path, output_format: str) -> None:
+    result = runner.invoke(
+        app,
+        [
+            "table",
+            str(forecast_file),
+            "--format",
+            output_format,
+            "--fiducials",
+        ],
+    )
+    assert result.exit_code == 0
+    if output_format == "json":
+        assert json.loads(result.stdout) == [
+            {"parameter": "a", "fiducial": 0.5, "sigma": 2.0},
+            {"parameter": "b", "fiducial": 1.5, "sigma": 3.0},
+        ]
+        assert result.stdout.startswith("[\n  {")
+    else:
+        assert result.stdout.splitlines() == [
+            "parameter,fiducial,sigma",
+            "a,0.5,2.0",
+            "b,1.5,3.0",
+        ]
+
+
+@pytest.mark.parametrize(
+    ("output_format", "suffix"),
+    [("csv", ".csv"), ("json", ".json")],
+)
+def test_cli_format_output_file(
+    forecast_file: Path, tmp_path: Path, output_format: str, suffix: str
+) -> None:
+    out = tmp_path / f"table{suffix}"
+    result = runner.invoke(
+        app,
+        [
+            "table",
+            str(forecast_file),
+            "-o",
+            str(out),
+            "--format",
+            output_format,
+            "--parameters",
+            "b",
+        ],
+    )
+    assert result.exit_code == 0
+    if output_format == "json":
+        assert json.loads(out.read_text()) == [{"parameter": "b", "sigma": 3.0}]
+    else:
+        assert out.read_text().splitlines() == ["parameter,sigma", "b,3.0"]
+
+
+@pytest.mark.parametrize("output_format", ["csv", "json"])
+def test_cli_machine_formats_keep_full_precision(
+    tmp_path: Path, output_format: str
+) -> None:
+    path = tmp_path / "forecast.nc"
+    save_dataset(
+        path,
+        matrix([[0.5, 0], [0, 1 / 9]], ["a", "b"]),
+        covariance=matrix([[2, 0], [0, 9]], ["a", "b"]),
+    )
+    result = runner.invoke(
+        app,
+        [
+            "table",
+            str(path),
+            "--format",
+            output_format,
+            "--significant-digits",
+            "1",
+        ],
+    )
+    assert result.exit_code == 0
+    expected = float(np.sqrt(2.0))
+    if output_format == "json":
+        assert json.loads(result.stdout)[0] == {"parameter": "a", "sigma": expected}
+    else:
+        row = result.stdout.splitlines()[1]
+        assert float(row.split(",")[1]) == expected
+
+
+def test_cli_format_is_case_insensitive(forecast_file: Path) -> None:
+    result = runner.invoke(
+        app, ["table", str(forecast_file), "--format", "JSON", "--parameters", "b"]
+    )
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == [{"parameter": "b", "sigma": 3.0}]
+
+
+def test_cli_invalid_format(forecast_file: Path) -> None:
+    result = runner.invoke(app, ["table", str(forecast_file), "--format", "xml"])
+    assert result.exit_code == 2

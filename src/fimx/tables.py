@@ -1,10 +1,11 @@
-"""LaTeX tables of marginalized errors from stored forecast covariances."""
+"""Tables of marginalized errors from stored forecast covariances."""
 
 from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
 import xarray as xr
+from numpy.typing import NDArray
 
 from .arrays import _real_values
 from .datasets import _display_labels, _stored_covariance
@@ -26,6 +27,31 @@ _LATEX_SPECIAL = {
 def _escape(text: str) -> str:
     """Escape LaTeX special characters in plain text."""
     return "".join(_LATEX_SPECIAL.get(char, char) for char in text)
+
+
+def _marginalized_errors(
+    forecast: xr.Dataset,
+    parameters: Sequence[str] | None,
+    fiducials: bool,
+) -> tuple[list[str], list[str], NDArray[np.float64], NDArray[np.float64] | None]:
+    """Return validated names, selection, marginalized errors, and fiducials.
+
+    Returns ``(names, selected, sigma, fiducial_values)`` where ``names`` is
+    the covariance order, ``selected`` the tabulation order, ``sigma`` the
+    marginalized standard deviations ``sqrt(C_ii)``, and ``fiducial_values``
+    the selected fiducials or ``None`` when not requested.
+    """
+    covariance, names, selected = _stored_covariance(forecast, parameters)
+    sigma = np.sqrt(np.diag(covariance.sel(row=selected, col=selected).values))
+    fiducial_values: NDArray[np.float64] | None = None
+    if fiducials:
+        if "fiducials" not in forecast.data_vars:
+            raise ValueError("Dataset must contain a 'fiducials' variable.")
+        reference = forecast["fiducials"]
+        if reference.dims != ("row",):
+            raise ValueError("Fiducial dimensions must be exactly ('row',).")
+        fiducial_values = _real_values(reference.sel(row=selected).values)
+    return names, selected, sigma, fiducial_values
 
 
 def _significant(value: float, digits: int) -> str:
@@ -92,22 +118,16 @@ def latex_table(
         or significant_digits < 1
     ):
         raise ValueError("significant_digits must be a positive integer.")
-    covariance, _, selected = _stored_covariance(forecast, parameters)
-    names = covariance.row.values.tolist()
+    names, selected, sigma, values = _marginalized_errors(
+        forecast, parameters, fiducials
+    )
     display = _display_labels(forecast, names, selected, parameter_labels)
-    sigma = np.sqrt(np.diag(covariance.sel(row=selected, col=selected).values))
     columns: dict[str, list[str]] = {
         "Parameter": [
             f"${display[n]}$" if n in display else _escape(n) for n in selected
         ]
     }
-    if fiducials:
-        if "fiducials" not in forecast.data_vars:
-            raise ValueError("Dataset must contain a 'fiducials' variable.")
-        reference = forecast["fiducials"]
-        if reference.dims != ("row",):
-            raise ValueError("Fiducial dimensions must be exactly ('row',).")
-        values = _real_values(reference.sel(row=selected).values)
+    if values is not None:
         columns["Fiducial"] = [_significant(v, significant_digits) for v in values]
     columns[r"$\sigma$"] = [_significant(v, significant_digits) for v in sigma]
     frame = pd.DataFrame(columns)
