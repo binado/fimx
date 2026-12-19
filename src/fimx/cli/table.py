@@ -86,7 +86,7 @@ def table(
     """Print forecast constraints as tex, csv, or json."""
     try:
         forecast = load_dataset(file)
-        columns = [column.value for column in cols] if cols else None
+        columns = cols if cols else None
         if output_format is TableFormat.TEX:
             text = latex_table(
                 forecast,

@@ -16,6 +16,7 @@ change before 1.0.
 ### Changed
 
 - CSV and JSON tables now call the `sigma` field `marginalized_errors`.
+- LaTeX tables label the marginalized error column `Marginalized error` instead of `$\sigma$`.
 
 ## [0.7.1]
 

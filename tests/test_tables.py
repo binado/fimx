@@ -258,11 +258,8 @@ def test_cli_selects_columns(
             "fiducial": "Fiducial",
             "marginalized_errors": "Marginalized error",
         }
-        header = next(
-            line for line in result.stdout.splitlines() if "Parameter" in line
-        )
-        actual = [value.strip() for value in header.removesuffix(r"\\").split("&")]
-        assert actual == [headers[key] for key in keys]
+        expected_header = " & ".join(headers[key] for key in keys) + r" \\"
+        assert expected_header in result.stdout
 
 
 @pytest.mark.parametrize("col", ["marginalized_errors", "unknown"])
@@ -412,3 +409,48 @@ def test_cli_fractional_errors_require_fiducials(tmp_path: Path) -> None:
 def test_cli_rejects_sigma_column(forecast_file: Path) -> None:
     result = runner.invoke(app, ["table", str(forecast_file), "--cols", "sigma"])
     assert result.exit_code == 2
+
+
+def test_cli_conditional_errors_reject_nonpositive_fisher(tmp_path: Path) -> None:
+    path = tmp_path / "singular.nc"
+    save_dataset(path, matrix([[0, 0], [0, 1]], ["a", "b"]))
+    result = runner.invoke(app, ["table", str(path), "--cols", "conditional_errors"])
+    assert result.exit_code == 2
+    assert "positive Fisher diagonal" in result.output
+
+
+def test_cli_fractional_errors_reject_overflow(tmp_path: Path) -> None:
+    path = tmp_path / "overflow.nc"
+    save_dataset(
+        path,
+        matrix([[1e-20]], ["a"]),
+        covariance=matrix([[1e20]], ["a"]),
+        fiducials=[1e-300],
+    )
+    result = runner.invoke(app, ["table", str(path), "--cols", "fractional_errors"])
+    assert result.exit_code == 2
+    assert "numeric range" in result.output
+
+
+def test_latex_table_empty_columns_raise(forecast: xr.Dataset) -> None:
+    with pytest.raises(ValueError, match="Select at least one"):
+        latex_table(forecast, columns=[])
+
+
+def test_cli_fiducials_ignore_invalid_covariance(tmp_path: Path) -> None:
+    path = tmp_path / "indefinite.nc"
+    # Indefinite Fisher matrix; its inverse is an indefinite covariance.
+    save_dataset(
+        path,
+        matrix([[1, 2], [2, 1]], ["a", "b"]),
+        covariance=matrix([[-1 / 3, 2 / 3], [2 / 3, -1 / 3]], ["a", "b"]),
+        fiducials=[0.5, 1.5],
+    )
+    result = runner.invoke(
+        app, ["table", str(path), "--format", "json", "--cols", "fiducials"]
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == [
+        {"parameter": "a", "fiducial": 0.5},
+        {"parameter": "b", "fiducial": 1.5},
+    ]

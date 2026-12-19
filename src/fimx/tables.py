@@ -58,6 +58,15 @@ def _table_columns(
     return selected
 
 
+def _select_parameters(names: list[str], parameters: Sequence[str] | None) -> list[str]:
+    """Return the requested parameters in display order, defaulting to all names."""
+    selected = names if parameters is None else _labels(parameters, name="parameters")
+    for name in selected:
+        if name not in names:
+            raise KeyError(name)
+    return selected
+
+
 def _fisher_selection(
     forecast: xr.Dataset, parameters: Sequence[str] | None
 ) -> tuple[xr.DataArray, list[str], list[str]]:
@@ -65,11 +74,7 @@ def _fisher_selection(
     if "fisher" not in forecast.data_vars:
         raise ValueError("Dataset must contain a 'fisher' variable.")
     fisher, names = _validate_matrix(forecast["fisher"])
-    selected = names if parameters is None else _labels(parameters, name="parameters")
-    for name in selected:
-        if name not in names:
-            raise KeyError(name)
-    return fisher, names, selected
+    return fisher, names, _select_parameters(names, parameters)
 
 
 def _table_data(
@@ -87,15 +92,16 @@ def _table_data(
     )
     data: dict[_TableColumn, NDArray[np.float64]] = {}
     fisher = None
+    marginal = None
     if needs_errors:
         covariance, names, selected = _stored_covariance(forecast, parameters)
         marginal = np.sqrt(np.diag(covariance.sel(row=selected, col=selected).values))
     elif _TableColumn.CONDITIONAL in columns or "covariance" not in forecast.data_vars:
         fisher, names, selected = _fisher_selection(forecast, parameters)
-        marginal = None
     else:
-        _, names, selected = _stored_covariance(forecast, parameters)
-        marginal = None
+        # Names only: skip the positive semidefinite check, which fiducials do not need.
+        _, names = _validate_matrix(forecast["covariance"])
+        selected = _select_parameters(names, parameters)
 
     fiducials = None
     if _TableColumn.FIDUCIALS in columns or _TableColumn.FRACTIONAL in columns:
