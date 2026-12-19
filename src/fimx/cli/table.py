@@ -1,6 +1,5 @@
 """Command-line tables of marginalized errors."""
 
-import io
 import json
 from collections.abc import Sequence
 from enum import Enum
@@ -25,45 +24,30 @@ class TableFormat(str, Enum):
     JSON = "json"
 
 
-def _error_records(
+def _error_frame(
     forecast: xr.Dataset,
     parameters: Sequence[str] | None,
     fiducials: bool,
-) -> list[dict[str, str | float]]:
-    """Return marginalized errors as plain-name records with full precision.
+) -> pd.DataFrame:
+    """Return marginalized errors with one row per parameter.
 
-    Values come from ``Dataset.to_dict(data="list")``, which converts them
-    to native Python objects; the nested xarray schema is flattened into
-    one record per parameter.
+    Columns are ``parameter``, optionally ``fiducial``, then ``sigma``.
     """
     _, selected, sigma, fiducial_values = _marginalized_errors(
         forecast, parameters, fiducials
     )
-    variables: dict[str, tuple[str, NDArray[np.float64]]] = {"sigma": ("row", sigma)}
+    data: dict[str, tuple[str, NDArray[np.float64]]] = {"sigma": ("row", sigma)}
     if fiducial_values is not None:
-        variables = {"fiducial": ("row", fiducial_values), **variables}
-    data = xr.Dataset(variables, coords={"row": selected}).to_dict(data="list")[
-        "data_vars"
-    ]
-    records: list[dict[str, str | float]] = []
-    for index, name in enumerate(selected):
-        record: dict[str, str | float] = {"parameter": name}
-        if fiducial_values is not None:
-            record["fiducial"] = data["fiducial"]["data"][index]
-        record["sigma"] = data["sigma"]["data"][index]
-        records.append(record)
-    return records
+        data = {"fiducial": ("row", fiducial_values), **data}
+    frame = xr.Dataset(data, coords={"row": selected}).to_dataframe()
+    return frame.rename_axis("parameter").reset_index()
 
 
-def _format_records(
-    records: list[dict[str, str | float]], output_format: TableFormat
-) -> str:
-    """Render error records as CSV or pretty-printed JSON."""
+def _format_records(frame: pd.DataFrame, output_format: TableFormat) -> str:
+    """Render error rows as CSV or pretty-printed JSON at full precision."""
     if output_format is TableFormat.JSON:
-        return json.dumps(records, indent=2)
-    buffer = io.StringIO()
-    pd.DataFrame(records).to_csv(buffer, index=False)
-    return buffer.getvalue().removesuffix("\n")
+        return json.dumps(frame.to_dict(orient="records"), indent=2)
+    return frame.to_csv(index=False, lineterminator="\n").removesuffix("\n")
 
 
 def table(
@@ -106,7 +90,7 @@ def table(
             )
         else:
             text = _format_records(
-                _error_records(forecast, parameters, fiducials), output_format
+                _error_frame(forecast, parameters, fiducials), output_format
             )
         if output_file is not None:
             output_file.write_text(text)
