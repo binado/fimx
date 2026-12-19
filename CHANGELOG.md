@@ -7,6 +7,11 @@ change before 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- Repeatable `fimx table --cols` to choose and order numeric columns.
+- `fimx table --significant-digits` also controls CSV and JSON exports when set.
+
 ## [0.7.1]
 
 ### Added

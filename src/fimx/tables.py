@@ -54,6 +54,19 @@ def _marginalized_errors(
     return names, selected, sigma, fiducial_values
 
 
+def _table_columns(columns: Sequence[str] | None, fiducials: bool) -> list[str]:
+    """Resolve the numeric columns, in output order."""
+    if columns is None:
+        return ["fiducials", "sigma"] if fiducials else ["sigma"]
+
+    selected = list(columns)
+    if not selected or any(name not in {"fiducials", "sigma"} for name in selected):
+        raise ValueError("Columns must be selected from 'fiducials' and 'sigma'.")
+    if len(set(selected)) != len(selected):
+        raise ValueError("Table columns must be unique.")
+    return selected
+
+
 def _significant(value: float, digits: int) -> str:
     """Format a number with significant digits, using LaTeX for exponents."""
     text = f"{value:#.{digits}g}"
@@ -71,6 +84,7 @@ def latex_table(
     parameter_labels: Mapping[str, str] | None = None,
     significant_digits: int = 2,
     fiducials: bool = False,
+    columns: Sequence[str] | None = None,
 ) -> str:
     r"""Build a LaTeX table of marginalized errors from a stored covariance.
 
@@ -91,12 +105,15 @@ def latex_table(
         are kept; values needing exponents render as ``$1.2\times10^{-4}$``.
     fiducials : bool, default False
         Add a ``Fiducial`` column from the Dataset's ``fiducials`` variable.
+    columns : sequence of str, optional
+        Numeric columns to include in order: ``"fiducials"`` and/or ``"sigma"``.
+        Overrides ``fiducials`` when supplied. The parameter column is always first.
 
     Returns
     -------
     str
-        LaTeX ``tabular`` with one row per parameter and the marginalized
-        error :math:`\sigma_i = \sqrt{C_{ii}}` in the last column.
+        LaTeX ``tabular`` with one row per parameter. The ``sigma`` column reports
+        marginalized errors :math:`\sigma_i = \sqrt{C_{ii}}`.
 
     Raises
     ------
@@ -104,7 +121,7 @@ def latex_table(
         If forecast or parameter_labels has an incorrect type.
     ValueError
         If covariance, labels, parameter selection, ``significant_digits``, or
-        requested fiducials are invalid or missing.
+        requested columns or fiducials are invalid or missing.
     KeyError
         If a selected parameter is absent.
     numpy.linalg.LinAlgError
@@ -118,19 +135,22 @@ def latex_table(
         or significant_digits < 1
     ):
         raise ValueError("significant_digits must be a positive integer.")
+    selected_columns = _table_columns(columns, fiducials)
     names, selected, sigma, values = _marginalized_errors(
-        forecast, parameters, fiducials
+        forecast, parameters, "fiducials" in selected_columns
     )
     display = _display_labels(forecast, names, selected, parameter_labels)
-    columns: dict[str, list[str]] = {
+    data: dict[str, list[str]] = {
         "Parameter": [
             f"${display[n]}$" if n in display else _escape(n) for n in selected
         ]
     }
-    if values is not None:
-        columns["Fiducial"] = [_significant(v, significant_digits) for v in values]
-    columns[r"$\sigma$"] = [_significant(v, significant_digits) for v in sigma]
-    frame = pd.DataFrame(columns)
+    for column in selected_columns:
+        if column == "sigma":
+            data[r"$\sigma$"] = [_significant(v, significant_digits) for v in sigma]
+        elif values is not None:
+            data["Fiducial"] = [_significant(v, significant_digits) for v in values]
+    frame = pd.DataFrame(data)
     try:
         return frame.to_latex(index=False, escape=False)
     except ImportError as exc:

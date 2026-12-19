@@ -196,38 +196,77 @@ def test_cli_json_output_file(forecast_file: Path, tmp_path: Path) -> None:
     assert json.loads(out.read_text()) == [{"parameter": "b", "sigma": 3.0}]
 
 
-def test_cli_csv_keeps_full_precision(tmp_path: Path) -> None:
+@pytest.mark.parametrize("output_format", ["csv", "json"])
+@pytest.mark.parametrize("digits", [None, 3])
+def test_cli_machine_precision(
+    tmp_path: Path, output_format: str, digits: int | None
+) -> None:
     path = tmp_path / "forecast.nc"
     save_dataset(
         path,
-        matrix([[0.5, 0], [0, 1 / 9]], ["a", "b"]),
-        covariance=matrix([[2, 0], [0, 9]], ["a", "b"]),
+        matrix([[0.5, 0], [0, 1e10]], ["a", "b"]),
+        covariance=matrix([[2, 0], [0, 1e-10]], ["a", "b"]),
+        fiducials=xr.DataArray(
+            [12345.6, -0.000123456], dims="row", coords={"row": ["a", "b"]}
+        ),
     )
-    result = runner.invoke(
-        app,
-        ["table", str(path), "--format", "csv", "--significant-digits", "1"],
-    )
+    args = ["table", str(path), "--format", output_format, "--fiducials"]
+    if digits is not None:
+        args.extend(["--significant-digits", str(digits)])
+    result = runner.invoke(app, args)
     assert result.exit_code == 0
-    row = next(csv.DictReader(io.StringIO(result.stdout)))
-    assert float(row["sigma"]) == float(np.sqrt(2.0))
+    if output_format == "json":
+        rows = json.loads(result.stdout)
+        assert isinstance(rows[0]["sigma"], (int, float))
+        assert isinstance(rows[0]["fiducial"], (int, float))
+    else:
+        rows = list(csv.DictReader(io.StringIO(result.stdout)))
+    if digits is None:
+        assert float(rows[0]["sigma"]) == float(np.sqrt(2.0))
+        assert float(rows[0]["fiducial"]) == 12345.6
+        assert float(rows[1]["fiducial"]) == -0.000123456
+    else:
+        assert float(rows[0]["sigma"]) == 1.41
+        assert float(rows[0]["fiducial"]) == 12300
+        assert float(rows[1]["fiducial"]) == -0.000123
+        assert float(rows[1]["sigma"]) == 1e-5
 
 
-def test_cli_json_keeps_full_precision(tmp_path: Path) -> None:
-    path = tmp_path / "forecast.nc"
-    save_dataset(
-        path,
-        matrix([[0.5, 0], [0, 1 / 9]], ["a", "b"]),
-        covariance=matrix([[2, 0], [0, 9]], ["a", "b"]),
-    )
-    result = runner.invoke(
-        app,
-        ["table", str(path), "--format", "json", "--significant-digits", "1"],
-    )
+@pytest.mark.parametrize("output_format", ["tex", "csv", "json"])
+@pytest.mark.parametrize("cols", [("fiducials",), ("sigma", "fiducials"), ("sigma",)])
+def test_cli_selects_columns(
+    forecast_file: Path, output_format: str, cols: tuple[str, ...]
+) -> None:
+    args = ["table", str(forecast_file), "--format", output_format, "--fiducials"]
+    for col in cols:
+        args.extend(["--cols", col])
+    result = runner.invoke(app, args)
     assert result.exit_code == 0
-    assert json.loads(result.stdout)[0] == {
-        "parameter": "a",
-        "sigma": float(np.sqrt(2.0)),
-    }
+    keys = ["parameter", *("fiducial" if col == "fiducials" else col for col in cols)]
+    if output_format == "json":
+        assert list(json.loads(result.stdout)[0]) == keys
+    elif output_format == "csv":
+        assert next(csv.reader(io.StringIO(result.stdout))) == keys
+    else:
+        headers = {
+            "parameter": "Parameter",
+            "fiducial": "Fiducial",
+            "sigma": r"$\sigma$",
+        }
+        header = next(
+            line for line in result.stdout.splitlines() if "Parameter" in line
+        )
+        actual = [value.strip() for value in header.removesuffix(r"\\").split("&")]
+        assert actual == [headers[key] for key in keys]
+
+
+@pytest.mark.parametrize("col", ["sigma", "unknown"])
+def test_cli_invalid_columns(forecast_file: Path, col: str) -> None:
+    result = runner.invoke(
+        app, ["table", str(forecast_file), "--cols", "sigma", "--cols", col]
+    )
+    assert result.exit_code == 2
+    assert ("unique" if col == "sigma" else "unknown") in result.output
 
 
 @pytest.mark.parametrize("output_format", ["csv", "json"])
