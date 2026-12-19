@@ -7,6 +7,12 @@ change before 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- `fimx table --format` selecting `tex` (default), `csv`, or `json` output.
+  CSV and JSON records carry plain parameter names with optional fiducials
+  and full-precision marginalized errors.
+
 ## [0.6.0]
 
 ### Added

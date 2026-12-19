@@ -347,4 +347,14 @@ fimx table survey.nc --significant-digits 3 --fiducials \
   --parameters a --parameters b -o table.tex
 ```
 
-Without `-o`, the table goes to stdout.
+Without `-o`, the table goes to stdout. `--format` selects the output:
+`tex` (default), `csv`, or `json` (case-insensitive). The `csv` and `json`
+formats use plain parameter names with `parameter`, optional `fiducial`,
+and `sigma` fields at full precision; LaTeX `labels` and
+`--significant-digits` apply only to `tex`. JSON output is a pretty-printed
+list of records:
+
+```bash
+fimx table survey.nc --format csv --fiducials -o table.csv
+fimx table survey.nc --format json --fiducials
+```
